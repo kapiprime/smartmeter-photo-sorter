@@ -1,0 +1,156 @@
+&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;UTF-8&quot;&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;
+  &lt;title&gt;TNB Smart Meter Photo Manager&lt;/title&gt;
+  &lt;link rel=&quot;manifest&quot; href=&quot;manifest.json&quot;&gt;
+  &lt;link rel=&quot;apple-touch-icon&quot; href=&quot;data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxOTIiIGhlaWdodD0iMTkyIiBmaWxsPSIjMDA3YWZmIi8+Cjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmaWxsPSJ3aGl0ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLCAgYm9vb2thLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjYwIj7wn4Hwn4E8L3RleHQ+Cjwvc3ZnPgo=&quot;&gt;
+  &lt;meta name=&quot;theme-color&quot; content=&quot;#007aff&quot;&gt;
+  &lt;script src=&quot;https://cdn.jsdelivr.net/npm/exifreader@latest/dist/exifreader.js&quot;&gt;&lt;/script&gt;
+  &lt;script src=&quot;https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js&quot;&gt;&lt;/script&gt;
+  &lt;style&gt;
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 1rem; background: #f2f2f7; color: #000; }
+    h1 { color: #007aff; text-align: center; font-size: 1.5rem; margin-bottom: 0.5rem; }
+    #subtitle { text-align: center; color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
+    #status { text-align: center; padding: 1rem; background: #e5e5ea; border-radius: 10px; margin-bottom: 1rem; font-weight: 500; }
+    button { background: #007aff; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 10px; font-size: 1rem; width: 100%; margin-bottom: 0.5rem; cursor: pointer; }
+    button:hover { background: #0056cc; }
+    button.secondary { background: #86868a; }
+    button.secondary:hover { background: #6e6e73; }
+    button.success { background: #34c759; }
+    button.success:hover { background: #28a745; }
+    #loading { display: none; text-align: center; padding: 1rem; background: #007aff; color: white; border-radius: 10px; }
+    #groups { display: flex; flex-direction: column; gap: 1rem; }
+    .group { background: white; border-radius: 12px; padding: 1rem; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .group h3 { margin: 0; color: #007aff; font-size: 1.1rem; }
+    .group-count { color: #666; font-size: 0.9rem; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.5rem; }
+    .photo { position: relative; }
+    .thumb { width: 100%; height: 80px; object-fit: cover; border-radius: 8px; cursor: pointer; }
+    .thumb:active { transform: scale(0.95); }
+    .photo-meta { font-size: 0.7rem; color: #666; text-align: center; margin-top: 0.25rem; }
+    #tip { background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 0.75rem; margin-top: 1rem; font-size: 0.9rem; }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;📸 TNB Photo Manager&lt;/h1&gt;
+  &lt;p id=&quot;subtitle&quot;&gt;Sort installation proofs by date (offline)&lt;/p&gt;
+  &lt;div id=&quot;status&quot;&gt;Tap &amp;quot;Select Folder&amp;quot; to start. Files/Photos export tip below.&lt;/div&gt;
+  &lt;button id=&quot;selectFolder&quot;&gt;📁 Select Photos Folder&lt;/button&gt;
+  &lt;button id=&quot;rescan&quot; class=&quot;secondary&quot; style=&quot;display:none;&quot;&gt;🔄 Rescan Folder&lt;/button&gt;
+  &lt;div id=&quot;loading&quot;&gt;Scanning photos... Please wait.&lt;/div&gt;
+  &lt;div id=&quot;groups&quot;&gt;&lt;/div&gt;
+  &lt;div id=&quot;tip&quot;&gt;&lt;strong&gt;Daily Tip:&lt;/strong&gt; Camera app → Share → Save to Files &amp;gt; &amp;quot;TNB-Proofs&amp;quot;. Pick that folder here for auto-sort by date taken.&lt;/div&gt;
+
+  &lt;script&gt;
+    let dirHandle = null;
+    let groups = new Map();
+
+    const statusEl = document.getElementById(&#x27;status&#x27;);
+    const loadingEl = document.getElementById(&#x27;loading&#x27;);
+    const groupsEl = document.getElementById(&#x27;groups&#x27;);
+
+    async function getDate(file) {
+      try {
+        const exif = await ExifReader.load(file, {expanded: true});
+        const dateTime = exif.exif?.DateTimeOriginal?.value;
+        return dateTime ? new Date(dateTime) : new Date(file.lastModified);
+      } catch {
+        return new Date(file.lastModified);
+      }
+    }
+
+    async function scanFolder(handle, basePath = &#x27;&#x27;) {
+      for await (const entry of handle.values()) {
+        const fullPath = basePath + entry.name + &#x27;/&#x27;;
+        if (entry.kind === &#x27;file&#x27; &amp;&amp; entry.name.match(/\\.(jpg|jpeg|png|heic|heif|gif)$/i)) {
+          const file = await entry.getFile();
+          const date = await getDate(file);
+          const dateKey = date.toISOString().split(&#x27;T&#x27;)[0];
+          if (!groups.has(dateKey)) groups.set(dateKey, []);
+          groups.get(dateKey).push({fileHandle: entry, file, fullPath: fullPath + entry.name, name: entry.name, thumb: URL.createObjectURL(file), date});
+        } else if (entry.kind === &#x27;directory&#x27;) {
+          await scanFolder(entry, fullPath);
+        }
+      }
+    }
+
+    function renderGroups() {
+      groupsEl.innerHTML = &#x27;&#x27;;
+      const sortedGroups = Array.from(groups.entries()).sort(([a],[b]) =&gt; b.localeCompare(a));
+      let totalPhotos = 0;
+      sortedGroups.forEach(([dateKey, photos]) =&gt; {
+        totalPhotos += photos.length;
+        const div = document.createElement(&#x27;div&#x27;);
+        div.className = &#x27;group&#x27;;
+        div.innerHTML = `
+          &lt;div class=&quot;group-header&quot;&gt;
+            &lt;h3&gt;${dateKey}&lt;/h3&gt;
+            &lt;span class=&quot;group-count&quot;&gt;${photos.length} photos&lt;/span&gt;
+          &lt;/div&gt;
+          &lt;div class=&quot;photos&quot;&gt;&lt;/div&gt;
+          &lt;button class=&quot;success&quot; onclick=&quot;zipGroup(&#x27;${dateKey}&#x27;)&quot;&gt;📦 ZIP This Day&lt;/button&gt;
+        `;
+        const photosGrid = div.querySelector(&#x27;.photos&#x27;);
+        photos.forEach(({thumb, name, date}) =&gt; {
+          const p = document.createElement(&#x27;div&#x27;);
+          p.className = &#x27;photo&#x27;;
+          p.innerHTML = `&lt;img src=&quot;${thumb}&quot; class=&quot;thumb&quot; alt=&quot;${name}&quot; onclick=&quot;viewFull('${thumb}')&quot;&gt;&lt;div class=&quot;photo-meta&quot;&gt;${date.toLocaleTimeString()}&lt;/div&gt;`;
+          photosGrid.appendChild(p);
+        });
+        groupsEl.appendChild(div);
+      });
+      statusEl.textContent = `Sorted ${totalPhotos} photos into ${sortedGroups.length} groups. Rescan anytime.`;
+      document.getElementById(&#x27;rescan&#x27;).style.display = &#x27;block&#x27;;
+    }
+
+    window.viewFull = (thumb) =&gt; {
+      const img = document.createElement(&#x27;img&#x27;);
+      img.src = thumb;
+      img.style = &#x27;position:fixed;top:0;left:0;width:100%;height:100%;object-fit:contain;z-index:1000;background:rgba(0,0,0,0.9);&#x27;;
+      document.body.appendChild(img);
+      img.onclick = () =&gt; document.body.removeChild(img);
+    };
+
+    window.zipGroup = async (dateKey) =&gt; {
+      const zip = new JSZip();
+      const photos = groups.get(dateKey);
+      for (const {file, name} of photos) {
+        zip.file(name, file);
+      }
+      const content = await zip.generateAsync({type: &#x27;blob&#x27;});
+      const a = document.createElement(&#x27;a&#x27;);
+      a.href = URL.createObjectURL(content);
+      a.download = `TNB-Photos-${dateKey}.zip`;
+      a.click();
+    };
+
+    async function loadFolder() {
+      if (!dirHandle) return;
+      loadingEl.style.display = &#x27;block&#x27;;
+      statusEl.textContent = &#x27;Rescanning...&#x27;;
+      groups.clear();
+      await scanFolder(dirHandle);
+      loadingEl.style.display = &#x27;none&#x27;;
+      renderGroups();
+    }
+
+    document.getElementById(&#x27;selectFolder&#x27;).onclick = async () =&gt; {
+      try {
+        dirHandle = await window.showDirectoryPicker({mode: &#x27;read&#x27;});
+        await loadFolder();
+      } catch (e) {
+        statusEl.textContent = &#x27;Access canceled. Try again?&#x27;;
+      }
+    };
+
+    document.getElementById(&#x27;rescan&#x27;).onclick = loadFolder;
+
+    if (!(&#x27;showDirectoryPicker&#x27; in window)) {
+      statusEl.textContent = &#x27;Update Safari/iOS for folder access. Falls back to file picker soon.&#x27;;
+    }
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
