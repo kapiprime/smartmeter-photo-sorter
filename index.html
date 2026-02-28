@@ -20,7 +20,7 @@
     button.secondary:hover { background: #6e6e73; }
     button.success { background: #34c759; }
     button.success:hover { background: #28a745; }
-    #loading { display: none; text-align: center; padding: 1rem; background: #007aff; color: white; border-radius: 10px; }
+    #loading { display: none; text-align: center; padding: 1rem; background: #007aff; color: white; border-radius: 10px; margin-bottom: 0.5rem; }
     #groups { display: flex; flex-direction: column; gap: 1rem; }
     .group { background: white; border-radius: 12px; padding: 1rem; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
     .group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
@@ -37,20 +37,24 @@
 <body>
   <h1>📸 TNB Photo Manager</h1>
   <p id="subtitle">Sort installation proofs by date (offline)</p>
-  <div id="status">Tap &quot;Select Folder&quot; to start. Files/Photos export tip below.</div>
-  <button id="selectFolder">📁 Select Photos Folder</button>
-  <button id="rescan" class="secondary" style="display:none;">🔄 Rescan Folder</button>
-  <div id="loading">Scanning photos... Please wait.</div>
+  <div id="status">Tap "Select Photos" to load your installation photos.</div>
+
+  <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+  <button id="selectPhotos">📷 Select Photos</button>
+  <button id="addMore" class="secondary" style="display:none">➕ Add More Photos</button>
+  <button id="clearAll" class="secondary" style="display:none">🗑️ Clear &amp; Start Over</button>
+
+  <div id="loading">Processing photos... Please wait.</div>
   <div id="groups"></div>
-  <div id="tip"><strong>Daily Tip:</strong> Camera app → Share → Save to Files &gt; &quot;TNB-Proofs&quot;. Pick that folder here for auto-sort by date taken.</div>
+  <div id="tip"><strong>Tip:</strong> Tap "Select Photos" → choose all your installation photos → they will be automatically sorted by the date &amp; time they were taken.</div>
 
   <script>
-    let dirHandle = null;
     let groups = new Map();
 
     const statusEl = document.getElementById('status');
     const loadingEl = document.getElementById('loading');
     const groupsEl = document.getElementById('groups');
+    const fileInput = document.getElementById('fileInput');
 
     async function getDate(file) {
       try {
@@ -62,19 +66,30 @@
       }
     }
 
-    async function scanFolder(handle, basePath = '') {
-      for await (const entry of handle.values()) {
-        const fullPath = basePath + entry.name + '/';
-        if (entry.kind === 'file' && entry.name.match(/\\.(jpg|jpeg|png|heic|heif|gif)$/i)) {
-          const file = await entry.getFile();
-          const date = await getDate(file);
-          const dateKey = date.toISOString().split('T')[0];
-          if (!groups.has(dateKey)) groups.set(dateKey, []);
-          groups.get(dateKey).push({fileHandle: entry, file, fullPath: fullPath + entry.name, name: entry.name, thumb: URL.createObjectURL(file), date});
-        } else if (entry.kind === 'directory') {
-          await scanFolder(entry, fullPath);
-        }
+    async function processFiles(fileList, append) {
+      if (!append) groups.clear();
+      loadingEl.style.display = 'block';
+
+      const files = Array.from(fileList).filter(f => f.type.match(/^image\//));
+      if (files.length === 0) {
+        loadingEl.style.display = 'none';
+        statusEl.textContent = 'No image files found in selection.';
+        return;
       }
+
+      statusEl.textContent = `Processing ${files.length} photos...`;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const date = await getDate(file);
+        const dateKey = date.toISOString().split('T')[0];
+        if (!groups.has(dateKey)) groups.set(dateKey, []);
+        groups.get(dateKey).push({ file, name: file.name, thumb: URL.createObjectURL(file), date });
+        if ((i + 1) % 10 === 0) statusEl.textContent = `Processing... ${i + 1}/${files.length}`;
+      }
+
+      loadingEl.style.display = 'none';
+      renderGroups();
     }
 
     function renderGroups() {
@@ -102,8 +117,9 @@
         });
         groupsEl.appendChild(div);
       });
-      statusEl.textContent = `Sorted ${totalPhotos} photos into ${sortedGroups.length} groups. Rescan anytime.`;
-      document.getElementById('rescan').style.display = 'block';
+      statusEl.textContent = `${totalPhotos} photos sorted into ${sortedGroups.length} day${sortedGroups.length !== 1 ? 's' : ''}.`;
+      document.getElementById('addMore').style.display = 'block';
+      document.getElementById('clearAll').style.display = 'block';
     }
 
     window.viewFull = (thumb) => {
@@ -116,8 +132,7 @@
 
     window.zipGroup = async (dateKey) => {
       const zip = new JSZip();
-      const photos = groups.get(dateKey);
-      for (const {file, name} of photos) {
+      for (const {file, name} of groups.get(dateKey)) {
         zip.file(name, file);
       }
       const content = await zip.generateAsync({type: 'blob'});
@@ -127,30 +142,29 @@
       a.click();
     };
 
-    async function loadFolder() {
-      if (!dirHandle) return;
-      loadingEl.style.display = 'block';
-      statusEl.textContent = 'Rescanning...';
-      groups.clear();
-      await scanFolder(dirHandle);
-      loadingEl.style.display = 'none';
-      renderGroups();
-    }
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) processFiles(fileInput.files, false);
+      fileInput.value = '';
+    });
 
-    document.getElementById('selectFolder').onclick = async () => {
-      try {
-        dirHandle = await window.showDirectoryPicker({mode: 'read'});
-        await loadFolder();
-      } catch (e) {
-        statusEl.textContent = 'Access canceled. Try again?';
-      }
+    document.getElementById('selectPhotos').onclick = () => fileInput.click();
+
+    document.getElementById('addMore').onclick = () => {
+      const tmp = document.createElement('input');
+      tmp.type = 'file';
+      tmp.accept = 'image/*';
+      tmp.multiple = true;
+      tmp.onchange = () => { if (tmp.files.length) processFiles(tmp.files, true); };
+      tmp.click();
     };
 
-    document.getElementById('rescan').onclick = loadFolder;
-
-    if (!('showDirectoryPicker' in window)) {
-      statusEl.textContent = 'Update Safari/iOS for folder access. Falls back to file picker soon.';
-    }
+    document.getElementById('clearAll').onclick = () => {
+      groups.clear();
+      groupsEl.innerHTML = '';
+      statusEl.textContent = 'Cleared. Tap "Select Photos" to start again.';
+      document.getElementById('addMore').style.display = 'none';
+      document.getElementById('clearAll').style.display = 'none';
+    };
   </script>
 </body>
 </html>
