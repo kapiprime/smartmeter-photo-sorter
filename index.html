@@ -2,169 +2,651 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>TNB Smart Meter Photo Manager</title>
-  <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxOTIiIGhlaWdodD0iMTkyIiBmaWxsPSIjMDA3YWZmIi8+Cjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmaWxsPSJ3aGl0ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLCAgYm9vb2thLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjYwIj7wn4Hwn4E8L3RleHQ+Cjwvc3ZnPgo=">
   <meta name="theme-color" content="#007aff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script src="https://cdn.jsdelivr.net/npm/exifreader@latest/dist/exifreader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 1rem; background: #f2f2f7; color: #000; }
-    h1 { color: #007aff; text-align: center; font-size: 1.5rem; margin-bottom: 0.5rem; }
-    #subtitle { text-align: center; color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
-    #status { text-align: center; padding: 1rem; background: #e5e5ea; border-radius: 10px; margin-bottom: 1rem; font-weight: 500; }
-    button { background: #007aff; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 10px; font-size: 1rem; width: 100%; margin-bottom: 0.5rem; cursor: pointer; }
-    button:hover { background: #0056cc; }
-    button.secondary { background: #86868a; }
-    button.secondary:hover { background: #6e6e73; }
-    button.success { background: #34c759; }
-    button.success:hover { background: #28a745; }
-    #loading { display: none; text-align: center; padding: 1rem; background: #007aff; color: white; border-radius: 10px; margin-bottom: 0.5rem; }
-    #groups { display: flex; flex-direction: column; gap: 1rem; }
-    .group { background: white; border-radius: 12px; padding: 1rem; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-    .group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .group h3 { margin: 0; color: #007aff; font-size: 1.1rem; }
-    .group-count { color: #666; font-size: 0.9rem; }
-    .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.5rem; }
-    .photo { position: relative; }
-    .thumb { width: 100%; height: 80px; object-fit: cover; border-radius: 8px; cursor: pointer; }
-    .thumb:active { transform: scale(0.95); }
-    .photo-meta { font-size: 0.7rem; color: #666; text-align: center; margin-top: 0.25rem; }
-    #tip { background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 0.75rem; margin-top: 1rem; font-size: 0.9rem; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f2f2f7; color: #000;
+      height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* ── Shared nav header ── */
+    .nav-header {
+      display: flex; align-items: center;
+      background: #fff; border-bottom: 1px solid #e0e0e5;
+      padding: 0.8rem 1rem; flex-shrink: 0; gap: 0.75rem;
+      min-height: 52px;
+    }
+    .nav-header h2 { flex: 1; font-size: 1.05rem; font-weight: 600; text-align: center; }
+    .back-btn {
+      background: none; border: none; color: #007aff;
+      font-size: 1rem; cursor: pointer; padding: 0.2rem 0.4rem;
+      display: flex; align-items: center; gap: 0.2rem; white-space: nowrap;
+    }
+    .nav-right { min-width: 70px; display: flex; justify-content: flex-end; }
+
+    /* ── Views ── */
+    .view { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+    .view.active { display: flex; }
+
+    /* ═══════════════════════════════
+       HOME VIEW
+    ═══════════════════════════════ */
+    #homeView { background: #f2f2f7; overflow-y: auto; }
+    .home-body { padding: 1.5rem 1.2rem; display: flex; flex-direction: column; gap: 1.2rem; }
+
+    .home-hero {
+      background: #007aff; border-radius: 18px;
+      padding: 1.5rem; color: #fff; text-align: center;
+    }
+    .home-hero h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.3rem; }
+    .home-hero p  { font-size: 0.88rem; opacity: 0.85; }
+
+    #homeStats {
+      background: #fff; border-radius: 14px;
+      padding: 1rem 1.2rem; text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      font-size: 0.9rem; color: #555; line-height: 1.6;
+    }
+    #homeStats strong { color: #007aff; font-size: 1.1rem; }
+
+    .home-card {
+      background: #fff; border-radius: 16px;
+      padding: 1.4rem 1.2rem;
+      display: flex; align-items: center; gap: 1.1rem;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      cursor: pointer; border: none; width: 100%; text-align: left;
+      transition: transform 0.12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .home-card:active { transform: scale(0.97); }
+    .card-icon { font-size: 2.6rem; line-height: 1; flex-shrink: 0; }
+    .card-text {}
+    .card-title { font-size: 1.1rem; font-weight: 600; color: #000; }
+    .card-sub   { font-size: 0.83rem; color: #666; margin-top: 0.2rem; line-height: 1.4; }
+    .card-arrow { margin-left: auto; color: #c7c7cc; font-size: 1.1rem; flex-shrink: 0; }
+
+    /* ═══════════════════════════════
+       CAMERA VIEW
+    ═══════════════════════════════ */
+    #cameraView { background: #000; }
+    #videoWrap { flex: 1; position: relative; overflow: hidden; }
+    #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #tsOverlay {
+      position: absolute; bottom: 14px; left: 14px;
+      background: rgba(0,0,0,0.55); color: #fff;
+      font-family: monospace; font-weight: bold; font-size: 1rem;
+      padding: 6px 10px; border-radius: 6px; line-height: 1.5;
+      pointer-events: none; white-space: pre;
+    }
+    #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+    #camBar {
+      background: #1c1c1e; padding: 1rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    #camMsg   { color: #86868a; font-size: 0.82rem; flex: 1; }
+    #captureBtn {
+      width: 72px; height: 72px; border-radius: 50%;
+      background: #fff; border: 4px solid #999;
+      cursor: pointer; transition: transform 0.1s; flex-shrink: 0;
+    }
+    #captureBtn:active { transform: scale(0.9); }
+    #camCount { flex: 1; text-align: right; color: #86868a; font-size: 0.82rem; }
+    #camError { background: #ff3b30; color: #fff; padding: 0.75rem 1rem; font-size: 0.9rem; text-align: center; display: none; flex-shrink: 0; }
+
+    /* ── Save prompt bottom sheet ── */
+    #saveBackdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6); z-index: 300; align-items: flex-end;
+    }
+    #saveBackdrop.open { display: flex; }
+    #saveSheet {
+      background: #1c1c1e; border-radius: 20px 20px 0 0;
+      width: 100%; padding: 1.2rem 1.2rem 2.2rem;
+      display: flex; flex-direction: column; gap: 0.9rem;
+      animation: slideUp 0.25s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    #saveSheet h3   { font-size: 1rem; font-weight: 600; text-align: center; color: #fff; }
+    #saveSheet .meta { text-align: center; color: #86868a; font-size: 0.82rem; font-family: monospace; }
+    #savePreview {
+      width: 100%; max-height: 42vh; object-fit: contain;
+      border-radius: 12px; display: block;
+    }
+    .save-hint { text-align: center; font-size: 0.76rem; color: #86868a; line-height: 1.5; }
+    .btn-blue {
+      background: #007aff; color: #fff; border: none;
+      padding: 0.9rem; border-radius: 12px; font-size: 1rem;
+      font-weight: 600; cursor: pointer; width: 100%;
+    }
+    .btn-blue:active { background: #0056cc; }
+    .btn-gray {
+      background: #3a3a3c; color: #fff; border: none;
+      padding: 0.9rem; border-radius: 12px; font-size: 1rem;
+      cursor: pointer; width: 100%;
+    }
+    .btn-gray:active { background: #555; }
+
+    /* ═══════════════════════════════
+       GALLERY VIEW
+    ═══════════════════════════════ */
+    #galleryView { background: #f2f2f7; }
+    #galleryScroll { flex: 1; overflow-y: auto; }
+    #galleryInner  { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+    #galleryEmpty  { text-align: center; padding: 4rem 1.5rem; color: #888; line-height: 1.8; }
+
+    #addPhotosBtn {
+      background: #007aff; color: #fff; border: none;
+      padding: 0.45rem 0.9rem; border-radius: 8px;
+      font-size: 0.88rem; cursor: pointer; font-weight: 500;
+    }
+
+    .group { background: #fff; border-radius: 14px; padding: 1rem; box-shadow: 0 2px 10px rgba(0,0,0,0.07); }
+    .group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+    .group-date  { font-size: 1.05rem; font-weight: 700; color: #007aff; }
+    .group-count { font-size: 0.85rem; color: #888; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 5px; margin-bottom: 0.75rem; }
+    .photo  { position: relative; }
+    .thumb  { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 7px; display: block; cursor: pointer; }
+    .del-btn {
+      position: absolute; top: 3px; right: 3px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(0,0,0,0.65); color: #fff;
+      border: none; font-size: 11px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .day-actions { display: flex; gap: 0.5rem; }
+    .share-day-btn { flex: 1; background: #007aff; color: #fff; border: none; padding: 0.65rem; border-radius: 9px; font-size: 0.9rem; cursor: pointer; font-weight: 500; }
+    .share-day-btn:active { background: #0056cc; }
+    .zip-btn { background: #34c759; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 9px; font-size: 0.9rem; cursor: pointer; font-weight: 500; }
+    .zip-btn:active { background: #28a745; }
+
+    /* ── Full viewer ── */
+    #viewer { display: none; position: fixed; inset: 0; background: #000; z-index: 200; flex-direction: column; }
+    #viewer.open { display: flex; }
+    #viewerImgWrap { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+    #viewerImg { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    #viewerHint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 0.75rem; color: rgba(255,255,255,0.4); pointer-events: none; }
+    #viewerBar { background: #1c1c1e; padding: 0.9rem 1.2rem; display: flex; gap: 0.75rem; flex-shrink: 0; }
+    #viewerShare { flex: 1; background: #007aff; color: #fff; border: none; padding: 0.75rem; border-radius: 10px; font-size: 1rem; cursor: pointer; }
+    #viewerClose { flex: 1; background: #3a3a3c; color: #fff; border: none; padding: 0.75rem; border-radius: 10px; font-size: 1rem; cursor: pointer; }
+
+    /* Loading overlay */
+    #loadingOverlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5); z-index: 400;
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 0.75rem;
+    }
+    #loadingOverlay.open { display: flex; }
+    #loadingOverlay p { color: #fff; font-size: 1rem; }
+
+    canvas { display: none; }
   </style>
 </head>
 <body>
-  <h1>📸 TNB Photo Manager</h1>
-  <p id="subtitle">Sort installation proofs by date (offline)</p>
-  <div id="status">Tap "Select Photos" to load your installation photos.</div>
 
-  <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
-  <button id="selectPhotos">📷 Select Photos</button>
-  <button id="addMore" class="secondary" style="display:none">➕ Add More Photos</button>
-  <button id="clearAll" class="secondary" style="display:none">🗑️ Clear &amp; Start Over</button>
+<!-- ═══════════════════ HOME VIEW ═══════════════════ -->
+<div id="homeView" class="view active">
+  <div class="home-body">
+    <div class="home-hero">
+      <h1>📸 TNB Photo Manager</h1>
+      <p>Smart meter installation proof organiser</p>
+    </div>
 
-  <div id="loading">Processing photos... Please wait.</div>
-  <div id="groups"></div>
-  <div id="tip"><strong>Tip:</strong> Tap "Select Photos" → choose all your installation photos → they will be automatically sorted by the date &amp; time they were taken.</div>
+    <div id="homeStats">Loading...</div>
 
-  <script>
-    let groups = new Map();
+    <button class="home-card" onclick="goCamera()">
+      <span class="card-icon">📷</span>
+      <div class="card-text">
+        <div class="card-title">Take Photo</div>
+        <div class="card-sub">Capture with date, time &amp; GPS stamp burned in</div>
+      </div>
+      <span class="card-arrow">›</span>
+    </button>
 
-    const statusEl = document.getElementById('status');
-    const loadingEl = document.getElementById('loading');
-    const groupsEl = document.getElementById('groups');
-    const fileInput = document.getElementById('fileInput');
+    <button class="home-card" onclick="goGallery()">
+      <span class="card-icon">🖼️</span>
+      <div class="card-text">
+        <div class="card-title">View Images</div>
+        <div class="card-sub">Browse all photos grouped by date. Add photos from device.</div>
+      </div>
+      <span class="card-arrow">›</span>
+    </button>
+  </div>
+</div>
 
-    async function getDate(file) {
-      try {
-        const exif = await ExifReader.load(file, {expanded: true});
-        const dateTime = exif.exif?.DateTimeOriginal?.value;
-        return dateTime ? new Date(dateTime) : new Date(file.lastModified);
-      } catch {
-        return new Date(file.lastModified);
-      }
-    }
+<!-- ═══════════════════ CAMERA VIEW ═══════════════════ -->
+<div id="cameraView" class="view">
+  <div class="nav-header" style="background:#1c1c1e; border-color:#333;">
+    <button class="back-btn" style="color:#007aff;" onclick="goHome()">‹ Home</button>
+    <h2 style="color:#fff;">Camera</h2>
+    <div class="nav-right"></div>
+  </div>
+  <div id="camError"></div>
+  <div id="videoWrap">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="tsOverlay"></div>
+    <div id="flash"></div>
+  </div>
+  <div id="camBar">
+    <div id="camMsg">Ready</div>
+    <button id="captureBtn" onclick="capture()"></button>
+    <div id="camCount"></div>
+  </div>
+</div>
 
-    async function processFiles(fileList, append) {
-      if (!append) groups.clear();
-      loadingEl.style.display = 'block';
+<!-- ═══════════════════ GALLERY VIEW ═══════════════════ -->
+<div id="galleryView" class="view">
+  <div class="nav-header">
+    <button class="back-btn" onclick="goHome()">‹ Home</button>
+    <h2>Gallery</h2>
+    <div class="nav-right">
+      <button id="addPhotosBtn" onclick="triggerImport()">+ Add</button>
+    </div>
+  </div>
+  <div id="galleryScroll">
+    <div id="galleryInner"></div>
+  </div>
+</div>
 
-      const files = Array.from(fileList).filter(f => f.type.match(/^image\//));
-      if (files.length === 0) {
-        loadingEl.style.display = 'none';
-        statusEl.textContent = 'No image files found in selection.';
-        return;
-      }
+<!-- Save prompt -->
+<div id="saveBackdrop">
+  <div id="saveSheet">
+    <h3>Photo saved</h3>
+    <p class="meta" id="saveMeta"></p>
+    <img id="savePreview" src="" alt="captured photo">
+    <p class="save-hint">
+      <strong>Long press the photo above</strong> to save to your Photos app.<br>
+      Or tap <strong>Share</strong> to send via WhatsApp, iCloud, email, etc.
+    </p>
+    <button class="btn-blue" onclick="sharePromptPhoto()">↗ Share / Save to Photos</button>
+    <button class="btn-gray" onclick="closeSavePrompt()">Continue Shooting</button>
+  </div>
+</div>
 
-      statusEl.textContent = `Processing ${files.length} photos...`;
+<!-- Full viewer -->
+<div id="viewer">
+  <div id="viewerImgWrap">
+    <img id="viewerImg" src="">
+    <div id="viewerHint">Long press image → Save to Photos</div>
+  </div>
+  <div id="viewerBar">
+    <button id="viewerShare" onclick="shareCurrentPhoto()">↗ Share / Save to Photos</button>
+    <button id="viewerClose" onclick="closeViewer()">Done</button>
+  </div>
+</div>
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const date = await getDate(file);
-        const dateKey = date.toISOString().split('T')[0];
-        if (!groups.has(dateKey)) groups.set(dateKey, []);
-        groups.get(dateKey).push({ file, name: file.name, thumb: URL.createObjectURL(file), date });
-        if ((i + 1) % 10 === 0) statusEl.textContent = `Processing... ${i + 1}/${files.length}`;
-      }
+<!-- Loading overlay -->
+<div id="loadingOverlay">
+  <p id="loadingMsg">Processing photos...</p>
+</div>
 
-      loadingEl.style.display = 'none';
-      renderGroups();
-    }
+<input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+<canvas id="captureCanvas"></canvas>
 
-    function renderGroups() {
-      groupsEl.innerHTML = '';
-      const sortedGroups = Array.from(groups.entries()).sort(([a],[b]) => b.localeCompare(a));
-      let totalPhotos = 0;
-      sortedGroups.forEach(([dateKey, photos]) => {
-        totalPhotos += photos.length;
-        const div = document.createElement('div');
-        div.className = 'group';
-        div.innerHTML = `
-          <div class="group-header">
-            <h3>${dateKey}</h3>
-            <span class="group-count">${photos.length} photos</span>
-          </div>
-          <div class="photos"></div>
-          <button class="success" onclick="zipGroup('${dateKey}')">📦 ZIP This Day</button>
-        `;
-        const photosGrid = div.querySelector('.photos');
-        photos.forEach(({thumb, name, date}) => {
-          const p = document.createElement('div');
-          p.className = 'photo';
-          p.innerHTML = `<img src="${thumb}" class="thumb" alt="${name}" onclick="viewFull('${thumb}')"><div class="photo-meta">${date.toLocaleTimeString()}</div>`;
-          photosGrid.appendChild(p);
-        });
-        groupsEl.appendChild(div);
-      });
-      statusEl.textContent = `${totalPhotos} photos sorted into ${sortedGroups.length} day${sortedGroups.length !== 1 ? 's' : ''}.`;
-      document.getElementById('addMore').style.display = 'block';
-      document.getElementById('clearAll').style.display = 'block';
-    }
+<script>
+// ── IndexedDB ────────────────────────────────────────────────────────────────
+let db;
 
-    window.viewFull = (thumb) => {
-      const img = document.createElement('img');
-      img.src = thumb;
-      img.style = 'position:fixed;top:0;left:0;width:100%;height:100%;object-fit:contain;z-index:1000;background:rgba(0,0,0,0.9);';
-      document.body.appendChild(img);
-      img.onclick = () => document.body.removeChild(img);
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('TNBPhotos', 1);
+    req.onupgradeneeded = e => {
+      e.target.result.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
     };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function dbGetAll() {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('photos').objectStore('photos').getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function dbAdd(record) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    tx.objectStore('photos').add(record);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+function dbDelete(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    tx.objectStore('photos').delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
 
-    window.zipGroup = async (dateKey) => {
-      const zip = new JSZip();
-      for (const {file, name} of groups.get(dateKey)) {
-        zip.file(name, file);
-      }
-      const content = await zip.generateAsync({type: 'blob'});
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(content);
-      a.download = `TNB-Photos-${dateKey}.zip`;
-      a.click();
-    };
+// ── Navigation ───────────────────────────────────────────────────────────────
+function showView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
 
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files.length) processFiles(fileInput.files, false);
-      fileInput.value = '';
+async function goHome() {
+  closeSavePrompt();
+  stopCamera();
+  showView('homeView');
+  await updateHomeStats();
+}
+
+async function goCamera() {
+  showView('cameraView');
+  await startCamera();
+}
+
+async function goGallery() {
+  showView('galleryView');
+  await loadGallery();
+}
+
+// ── Home stats ───────────────────────────────────────────────────────────────
+async function updateHomeStats() {
+  const photos = await dbGetAll();
+  const el = document.getElementById('homeStats');
+  if (!photos.length) {
+    el.innerHTML = 'No photos yet. Tap <strong>Take Photo</strong> to get started.';
+    return;
+  }
+  const days = new Set(photos.map(p => p.dateKey)).size;
+  el.innerHTML = `<strong>${photos.length}</strong> photo${photos.length !== 1 ? 's' : ''} across <strong>${days}</strong> day${days !== 1 ? 's' : ''} saved in app`;
+}
+
+// ── Camera ───────────────────────────────────────────────────────────────────
+const video = document.getElementById('video');
+const tsEl  = document.getElementById('tsOverlay');
+let cameraStream = null;
+let locationStr  = '';
+let sessionCount = 0;
+
+async function startCamera() {
+  if (cameraStream) return; // already running
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
     });
+    video.srcObject = cameraStream;
+  } catch (e) {
+    const el = document.getElementById('camError');
+    el.style.display = 'block';
+    el.textContent = 'Camera access denied. Tap the address bar lock icon → allow Camera, then reload.';
+  }
+}
 
-    document.getElementById('selectPhotos').onclick = () => fileInput.click();
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+    video.srcObject = null;
+  }
+}
 
-    document.getElementById('addMore').onclick = () => {
-      const tmp = document.createElement('input');
-      tmp.type = 'file';
-      tmp.accept = 'image/*';
-      tmp.multiple = true;
-      tmp.onchange = () => { if (tmp.files.length) processFiles(tmp.files, true); };
-      tmp.click();
-    };
+function getNow() {
+  const now = new Date();
+  const d = now.getFullYear()
+    + '-' + String(now.getMonth() + 1).padStart(2, '0')
+    + '-' + String(now.getDate()).padStart(2, '0');
+  const t = String(now.getHours()).padStart(2, '0')
+    + ':' + String(now.getMinutes()).padStart(2, '0')
+    + ':' + String(now.getSeconds()).padStart(2, '0');
+  return { now, d, t };
+}
 
-    document.getElementById('clearAll').onclick = () => {
-      groups.clear();
-      groupsEl.innerHTML = '';
-      statusEl.textContent = 'Cleared. Tap "Select Photos" to start again.';
-      document.getElementById('addMore').style.display = 'none';
-      document.getElementById('clearAll').style.display = 'none';
-    };
-  </script>
+function updateTimestamp() {
+  const { d, t } = getNow();
+  tsEl.textContent = locationStr ? `${d}  ${t}\n${locationStr}` : `${d}  ${t}`;
+}
+setInterval(updateTimestamp, 1000);
+updateTimestamp();
+
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(
+    pos => { locationStr = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5); },
+    () => {},
+    { enableHighAccuracy: true }
+  );
+}
+
+// ── Capture ───────────────────────────────────────────────────────────────────
+async function capture() {
+  if (!video.videoWidth) return;
+
+  const { now, d, t } = getNow();
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+
+  const lines    = [`${d}  ${t}`, locationStr].filter(Boolean);
+  const fontSize = Math.max(20, Math.round(canvas.width * 0.026));
+  ctx.font       = `bold ${fontSize}px monospace`;
+  const lineH = fontSize * 1.55;
+  const pad   = fontSize * 0.55;
+  const boxW  = Math.max(...lines.map(l => ctx.measureText(l).width)) + pad * 2;
+  const boxH  = lines.length * lineH + pad * 0.6;
+  const bx = pad, by = canvas.height - boxH - pad;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(bx, by, boxW, boxH);
+  ctx.fillStyle = '#ffffff';
+  lines.forEach((line, i) => ctx.fillText(line, bx + pad, by + (i + 1) * lineH));
+
+  const flash = document.getElementById('flash');
+  flash.style.opacity = '1';
+  setTimeout(() => { flash.style.opacity = '0'; }, 130);
+
+  canvas.toBlob(async blob => {
+    const ts   = now.toISOString().replace(/[:.]/g, '-');
+    const name = `TNB_${ts}.jpg`;
+    await dbAdd({ blob, dateKey: d, timestamp: ts, name, source: 'camera' });
+    sessionCount++;
+    document.getElementById('camCount').textContent = `${sessionCount} saved`;
+    openSavePrompt(blob, name, d, t);
+  }, 'image/jpeg', 0.92);
+}
+
+// ── Save prompt ───────────────────────────────────────────────────────────────
+let promptBlob = null, promptFilename = '';
+
+function openSavePrompt(blob, name, d, t) {
+  promptBlob = blob; promptFilename = name;
+  const url = URL.createObjectURL(blob);
+  document.getElementById('savePreview').src = url;
+  document.getElementById('saveMeta').textContent = `${d}  ${t}`;
+  document.getElementById('saveBackdrop').classList.add('open');
+}
+function closeSavePrompt() {
+  document.getElementById('saveBackdrop').classList.remove('open');
+  const p = document.getElementById('savePreview');
+  if (p.src.startsWith('blob:')) URL.revokeObjectURL(p.src);
+  p.src = '';
+}
+async function sharePromptPhoto() {
+  if (!promptBlob) return;
+  const file = new File([promptBlob], promptFilename, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'TNB Installation Photo' }); }
+    catch (e) { if (e.name !== 'AbortError') console.warn(e); }
+  } else {
+    alert('Long press the photo above to Save to Photos.');
+  }
+}
+
+// ── Gallery: import from device ───────────────────────────────────────────────
+function triggerImport() {
+  document.getElementById('fileInput').click();
+}
+
+async function getDateFromFile(file) {
+  try {
+    const exif = await ExifReader.load(file, { expanded: true });
+    const dt = exif.exif?.DateTimeOriginal?.value;
+    return dt ? new Date(dt) : new Date(file.lastModified);
+  } catch {
+    return new Date(file.lastModified);
+  }
+}
+
+document.getElementById('fileInput').addEventListener('change', async function () {
+  const files = Array.from(this.files).filter(f => f.type.match(/^image\//));
+  if (!files.length) return;
+  this.value = '';
+
+  const overlay = document.getElementById('loadingOverlay');
+  const msg     = document.getElementById('loadingMsg');
+  overlay.classList.add('open');
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    msg.textContent = `Importing ${i + 1} of ${files.length}...`;
+    const date    = await getDateFromFile(file);
+    const dateKey = date.toISOString().split('T')[0];
+    const ts      = date.toISOString().replace(/[:.]/g, '-');
+    const blob    = file.slice(0, file.size, file.type); // copy blob
+    await dbAdd({ blob, dateKey, timestamp: ts, name: file.name, source: 'import' });
+  }
+
+  overlay.classList.remove('open');
+  await loadGallery();
+});
+
+// ── Gallery render ────────────────────────────────────────────────────────────
+let blobURLs = [];
+
+async function loadGallery() {
+  blobURLs.forEach(u => URL.revokeObjectURL(u));
+  blobURLs = [];
+
+  const photos = await dbGetAll();
+  const inner  = document.getElementById('galleryInner');
+  inner.innerHTML = '';
+
+  if (!photos.length) {
+    inner.innerHTML = `
+      <div id="galleryEmpty">
+        No photos yet.<br><br>
+        Take photos using the <strong>Camera</strong> — they appear here automatically.<br><br>
+        Or tap <strong>+ Add</strong> (top right) to import photos from your device.
+      </div>`;
+    return;
+  }
+
+  const groups = new Map();
+  photos.forEach(p => {
+    if (!groups.has(p.dateKey)) groups.set(p.dateKey, []);
+    groups.get(p.dateKey).push(p);
+  });
+
+  Array.from(groups.entries())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .forEach(([dateKey, dayPhotos]) => {
+      const section = document.createElement('div');
+      section.className = 'group';
+      section.innerHTML = `
+        <div class="group-header">
+          <span class="group-date">${dateKey}</span>
+          <span class="group-count">${dayPhotos.length} photo${dayPhotos.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div class="photos"></div>
+        <div class="day-actions">
+          <button class="share-day-btn" onclick="shareDay('${dateKey}')">↗ Share / Save Day</button>
+          <button class="zip-btn" onclick="zipDay('${dateKey}')">📦 ZIP</button>
+        </div>
+      `;
+      const grid = section.querySelector('.photos');
+      dayPhotos.forEach(p => {
+        const url = URL.createObjectURL(p.blob);
+        blobURLs.push(url);
+        const cell = document.createElement('div');
+        cell.className = 'photo';
+        cell.innerHTML = `
+          <img class="thumb" src="${url}" loading="lazy" onclick="openViewer(${p.id})">
+          <button class="del-btn" onclick="removePhoto(${p.id})">✕</button>
+        `;
+        grid.appendChild(cell);
+      });
+      inner.appendChild(section);
+    });
+}
+
+async function removePhoto(id) {
+  if (!confirm('Delete this photo?')) return;
+  await dbDelete(id);
+  await loadGallery();
+}
+
+// ── Sharing ───────────────────────────────────────────────────────────────────
+async function shareFiles(files, title) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, title }); return true; }
+    catch (e) { if (e.name !== 'AbortError') console.warn(e); }
+  }
+  return false;
+}
+
+async function shareDay(dateKey) {
+  const photos = (await dbGetAll()).filter(p => p.dateKey === dateKey);
+  const files  = photos.map(p => new File([p.blob], p.name, { type: 'image/jpeg' }));
+  const ok     = await shareFiles(files, `TNB Photos — ${dateKey}`);
+  if (!ok) await zipDay(dateKey);
+}
+
+async function zipDay(dateKey) {
+  const photos = (await dbGetAll()).filter(p => p.dateKey === dateKey);
+  const zip    = new JSZip();
+  photos.forEach(p => zip.file(p.name, p.blob));
+  const content = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.href     = URL.createObjectURL(content);
+  a.download = `TNB-${dateKey}.zip`;
+  a.click();
+}
+
+// ── Viewer ────────────────────────────────────────────────────────────────────
+let currentViewerRecord = null;
+
+async function openViewer(photoId) {
+  const photos = await dbGetAll();
+  currentViewerRecord = photos.find(p => p.id === photoId) || null;
+  if (!currentViewerRecord) return;
+  document.getElementById('viewerImg').src = URL.createObjectURL(currentViewerRecord.blob);
+  document.getElementById('viewer').classList.add('open');
+}
+function closeViewer() {
+  document.getElementById('viewer').classList.remove('open');
+  const img = document.getElementById('viewerImg');
+  if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+  img.src = '';
+  currentViewerRecord = null;
+}
+async function shareCurrentPhoto() {
+  if (!currentViewerRecord) return;
+  const file = new File([currentViewerRecord.blob], currentViewerRecord.name, { type: 'image/jpeg' });
+  const ok   = await shareFiles([file], 'TNB Installation Photo');
+  if (!ok) alert('Long press the photo to Save to Photos.');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  db = await openDB();
+  await updateHomeStats();
+})();
+</script>
 </body>
 </html>
